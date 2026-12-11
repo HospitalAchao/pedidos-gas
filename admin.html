@@ -279,12 +279,13 @@
             <label class="interruptor"><input type="checkbox" id="c-abierto"> Pedidos abiertos</label>
             <p class="ayuda">Si lo apagas, la página muestra "pedidos cerrados" de inmediato.</p>
 
-            <label class="campo" for="c-periodo">Periodo</label>
+            <label class="campo" for="c-mes">Periodo (mes de la venta)</label>
             <div class="fila">
-              <input type="text" id="c-periodo" placeholder="Ej: Diciembre 2026">
-              <button class="btn sec peq fijo" type="button" id="btn-mes">Usar mes actual</button>
+              <select id="c-mes" aria-label="Mes"></select>
+              <select id="c-anio" aria-label="Año" style="max-width:110px"></select>
+              <button class="btn sec peq fijo" type="button" id="btn-mes">Mes actual</button>
             </div>
-            <p class="ayuda">Al cambiar el periodo, el cupo de cada persona parte de cero.</p>
+            <p class="ayuda">Al cambiar el mes, el cupo de cada persona parte de cero.</p>
           </div>
           <div>
             <label class="campo" for="c-cierre">Cierre automático</label>
@@ -369,7 +370,7 @@
    CONFIGURACIÓN — pega aquí la MISMA URL del Apps Script
    que usa index.html (termina en /exec).
    ============================================================ */
-const URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbw40r8NxHTzCb94ANA8oHFaGdrsXtWzd0pZ8q5JbPjMDsMca4leoGktTszZPA0rdZRlKg/exec';
+const URL_SCRIPT = 'PEGA_AQUI_LA_URL_DE_TU_APPS_SCRIPT';
 /* ============================================================ */
 
 const $ = id => document.getElementById(id);
@@ -768,7 +769,7 @@ $('btn-copiar-resumen').addEventListener('click', async () => {
 function pintarConfig() {
   const c = D.config;
   $('c-abierto').checked = c.abierto;
-  $('c-periodo').value = c.periodo;
+  ponerPeriodo(c.periodo);
   $('c-cierre').value = c.cierre || '';
   $('c-maximo').value = c.maximo;
   $('c-solo').checked = c.soloAutorizados;
@@ -799,12 +800,20 @@ function agregarFilaProducto(nombre = '', precio = 0) {
   $('productos').appendChild(div);
 }
 $('btn-add-prod').addEventListener('click', () => { agregarFilaProducto(); marcarConfig(); $('productos').lastElementChild.querySelector('input').focus(); });
-$('btn-mes').addEventListener('click', () => {
-  const m = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-  const h = new Date();
-  $('c-periodo').value = `${m[h.getMonth()]} ${h.getFullYear()}`;
-  marcarConfig();
-});
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+$('c-mes').innerHTML = MESES.map(m => `<option>${m}</option>`).join('');
+function ponerPeriodo(texto) {
+  const hoy = new Date();
+  const m = String(texto || '').match(/^(\S+)\s+(\d{4})$/);
+  const mes = m && MESES.includes(m[1]) ? m[1] : MESES[hoy.getMonth()];
+  const anio = m ? Number(m[2]) : hoy.getFullYear();
+  const anios = [];
+  for (let a = Math.min(anio, hoy.getFullYear()) - 1; a <= Math.max(anio, hoy.getFullYear()) + 1; a++) anios.push(a);
+  $('c-anio').innerHTML = anios.map(a => `<option>${a}</option>`).join('');
+  $('c-mes').value = mes;
+  $('c-anio').value = String(anio);
+}
+$('btn-mes').addEventListener('click', () => { ponerPeriodo(''); marcarConfig(); });
 $('btn-sin-cierre').addEventListener('click', () => { $('c-cierre').value = ''; marcarConfig(); });
 $('form-config').addEventListener('input', marcarConfig);
 function marcarConfig() { $('config-msg').className = 'sin-guardar'; $('config-msg').textContent = 'Cambios sin guardar'; }
@@ -817,14 +826,13 @@ $('form-config').addEventListener('submit', async e => {
   })).filter(p => p.nombre);
   const cfg = {
     abierto: $('c-abierto').checked,
-    periodo: $('c-periodo').value.trim(),
+    periodo: `${$('c-mes').value} ${$('c-anio').value}`,
     cierre: $('c-cierre').value,
     maximo: Number($('c-maximo').value),
     soloAutorizados: $('c-solo').checked,
     productos,
   };
   const msg = $('config-msg');
-  if (!cfg.periodo) { msg.className = 'aviso-error'; msg.textContent = 'Escribe un periodo.'; return $('c-periodo').focus(); }
   if (!(cfg.maximo >= 1 && cfg.maximo <= 50)) { msg.className = 'aviso-error'; msg.textContent = 'El máximo debe estar entre 1 y 50.'; return $('c-maximo').focus(); }
   if (cfg.abierto && !productos.some(p => p.precio > 0)) { msg.className = 'aviso-error'; msg.textContent = 'Para abrir el formulario, al menos un producto debe tener precio.'; return; }
   if (cfg.abierto && cfg.soloAutorizados && !autorizados.length) { msg.className = 'aviso-error'; msg.textContent = 'La lista de autorizados está vacía: nadie podría comprar.'; return; }
